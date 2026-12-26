@@ -41,9 +41,15 @@ jobs:
 
   build:
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
       - name: Find project
         shell: bash
         run: |
@@ -61,24 +67,37 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
-      - run: npm ci
+      - name: Build interface
         working-directory: ${{ env.PROJECT_DIR }}/frontend
-      - run: npm run build
-        working-directory: ${{ env.PROJECT_DIR }}/frontend
-      - name: Prepare package
         run: |
-          mkdir -p package/ChaosAI/frontend
-          cp -r .github package/ChaosAI/
-          out="$PWD/package/ChaosAI"
-          cd "$PROJECT_DIR"
-          cp -r backend README.md REPORT.md requirements.txt requirements-dev.txt install.bat start.bat "$out"/
-          if [ -f .gitignore ]; then cp .gitignore "$out"/; fi
-          cp -r frontend/dist frontend/src frontend/public frontend/index.html frontend/package.json frontend/package-lock.json frontend/tsconfig.json frontend/vite.config.ts "$out"/frontend/
-          # Скрипти Windows повинні мати закінчення рядків CRLF.
-          sed -i 's/\r*$/\r/' "$out"/install.bat "$out"/start.bat
+          npm ci
+          npm run build
+      - name: Build ChaosAI.exe
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          python -m pip install -r requirements.txt pyinstaller
+          python -m PyInstaller --noconfirm --onefile --name ChaosAI \
+            --paths backend --collect-submodules uvicorn \
+            --add-data "$PWD/frontend/dist:frontend/dist" \
+            --distpath "$GITHUB_WORKSPACE/package" \
+            backend/run.py
+      - name: Check that ChaosAI.exe starts
+        run: |
+          CHAOSAI_DATA_DIR="$RUNNER_TEMP/data" ./package/ChaosAI.exe --no-browser &
+          curl --fail --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8765/ > /dev/null
+          curl --fail http://127.0.0.1:8765/api/models
+          taskkill //F //IM ChaosAI.exe
+      - name: Add instructions
+        run: |
+          printf '%s\r\n' \
+            "ChaosAI" \
+            "1. Встановіть Ollama: https://ollama.com/download" \
+            "2. У командному рядку виконайте: ollama pull gemma3:4b" \
+            "3. Запустіть ChaosAI.exe. Чорне вікно не закривайте: це сервер програми." \
+            "Ваші чати зберігаються в теці data поруч із ChaosAI.exe." \
+            > package/README.txt
       - uses: actions/upload-artifact@v6
         with:
-          name: ChaosAI-0.1.0
+          name: ChaosAI-Windows
           path: package/
-          include-hidden-files: true
           if-no-files-found: error
