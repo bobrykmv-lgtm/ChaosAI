@@ -78,7 +78,7 @@ jobs:
           python -m pip install -r requirements.txt pyinstaller
           python -m PyInstaller --noconfirm --onefile --name ChaosAI \
             --paths backend --collect-submodules uvicorn \
-            --add-data "$PWD/frontend/dist:frontend/dist" \
+            --add-data "frontend/dist:frontend/dist" \
             --distpath "$GITHUB_WORKSPACE/package" \
             backend/run.py
       - name: Check that ChaosAI.exe starts
